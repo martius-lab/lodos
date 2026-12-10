@@ -27,7 +27,8 @@ def compute_T_w(mcol: CollisionModel, dcol: CollisionData):
     the reorder lives here, at the one boundary where the convention changes.
 
     Launch: dim=(B, nB), a thread per world and geometry, by `collide.broadphase_bbox`.
-    Reads: dcol.xpos (B, nbody) wp.vec3, dcol.xquat (B, nbody) wp.vec4 in (w, x, y, z); mcol.g_bid (nB,) int32.
+    Reads: dcol.xpos (B, nbody) wp.vec3, dcol.xquat (B, nbody) wp.vec4 in (w, x, y, z); mcol.g_bid (nB,) int32,
+    g_off (nB,) wp.transformf.
     Writes: dcol.T_w (B, nB) wp.transformf.
     """
     b, g = wp.tid()  # int, int: the world, the geometry
@@ -37,7 +38,7 @@ def compute_T_w(mcol: CollisionModel, dcol: CollisionData):
 
     dcol.T_w[b, g] = wp.transformf(
         dcol.xpos[b, bid], wp.quat(q[1], q[2], q[3], q[0])
-    )
+    ) * mcol.g_off[g]  # the geometry's pose in its body: identity but for an offset half-space
 
 
 @wp.kernel
