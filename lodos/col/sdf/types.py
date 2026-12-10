@@ -231,6 +231,9 @@ class CollisionModel:
     g_plane: wp.array(
         dtype=int
     )  # (nB), 1 where the geometry is a half-space rather than a spline surface # type: ignore
+    g_off: wp.array(
+        dtype=wp.transformf
+    )  # (nB), each geometry's pose in its body's frame: identity but for a half-space offset in its body # type: ignore
     # --------------------------------------------------------------------------------------
     # Body-frame oriented bounding boxes, precomputed from the 8 stored corners so
     # that the broadphase never has to re-derive a frame from corner coordinates.
@@ -644,9 +647,16 @@ def make_collision_context(
     toa_trace_iters=128,
     toa_drift=False,
     toa_side=False,
+    surface_offsets=None,
 ):
     """
     - `cprs` indexes `surfaces`, not the MuJoCo model's geoms
+
+    surface_offsets: each surface's pose in its body's frame, `(nB, 7)` as position and
+        quaternion (w, x, y, z), or None for the body frame itself (every baked surface:
+        its vertices are in the body frame). `make_sim` gives a half-space the pose of the
+        plane geom it is keyed to, which need not be its body's (a plane in a body, or one
+        Newton merged into the world body).
 
     m: any model with MuJoCo's field names, a `mujoco.MjModel` for one. Only
         `nbody` is read, and with a `toa` pair `body_rootid` and `opt.timestep`.
@@ -1150,6 +1160,14 @@ def make_collision_context(
     )
     mcol.contact_point = wp.int32(CONTACT_POINTS.index(contact_point))
     mcol.g_bid = wp.array(np.array(surface_body_ids, dtype=int), dtype=wp.int32)
+    off = np.zeros((nB, 7), dtype=np.float32)  # (nB, 7): position, quaternion (x, y, z, w) as wp.transformf
+    off[:, 6] = 1.0
+    if surface_offsets is not None:
+        so = np.asarray(surface_offsets, dtype=np.float64).reshape(nB, 7)
+        off[:, :3] = so[:, :3]
+        off[:, 3:6] = so[:, 4:7]
+        off[:, 6] = so[:, 3]
+    mcol.g_off = wp.array(off, dtype=wp.transformf)
 
     # `obb_frame_np` normalizes by edge length, so it cannot be handed a degenerate
     # box; planes get an identity frame instead, which no kernel reads.

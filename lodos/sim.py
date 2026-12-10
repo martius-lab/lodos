@@ -83,6 +83,26 @@ def default_pair_params(mu, nCPR):
     return cd_params.make_default_contact_params(mu, nCPR)
 
 
+def surface_offsets(mjm, surfaces):
+    """
+    Each surface's pose in its body's frame, for `make_collision_context`'s `surface_offsets`.
+
+    A half-space sits where its plane geom does in the body, which need not be the body frame:
+    a plane placed in its body, or one Newton's import merged into the world body. A baked
+    surface's vertices are in its body's frame already, so it gets the identity: MuJoCo moves a
+    mesh geom to the mesh's centre of mass, and that offset must not be applied again.
+
+    Called by `make_sim` and `tools.performance_tuning.tune`.
+    In: mjm, the MuJoCo model; surfaces, a `Surfaces`. Out: (nB, 7) float64, position and quaternion (w, x, y, z).
+    """
+    offsets = np.zeros((len(surfaces.surfaces), 7))  # (nB, 7) float64
+    offsets[:, 3] = 1.0
+    for i, (s, g) in enumerate(zip(surfaces.surfaces, surfaces.geoms)):
+        if _is_plane(s):
+            offsets[i, :3], offsets[i, 3:] = mjm.geom_pos[int(g)], mjm.geom_quat[int(g)]
+    return offsets
+
+
 @dataclasses.dataclass
 class Surfaces:
     """
@@ -294,7 +314,8 @@ def make_sim(
     if g_geom is not None:
         body_ids = [int(mjm.geom_bodyid[g]) for g in g_geom]  # (nB,) list of int: each surface's body
         sim.mcol, sim.dcol = sdf_types.make_collision_context(
-            mjm, drbd, surfaces.pairs, surfaces.surfaces, body_ids, **surfaces.col_kwargs
+            mjm, drbd, surfaces.pairs, surfaces.surfaces, body_ids, surface_offsets=surface_offsets(mjm, surfaces),
+            **surfaces.col_kwargs
         )
         nCPR = int(sim.mcol.nCPR)  # int: the Lodos pairs
         params13 = (default_pair_params(surfaces.mu, nCPR) if surfaces.params is None

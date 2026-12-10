@@ -58,6 +58,7 @@ import calibrate as CAL  # noqa: E402
 import common as C  # noqa: E402
 import explore as EX  # noqa: E402
 
+from lodos import sim as lsim  # noqa: E402
 from lodos.utils import calibrate as lcalibrate  # noqa: E402
 from lodos.utils import states as lstates  # noqa: E402
 from lodos.utils import tuning as ltuning  # noqa: E402
@@ -267,7 +268,8 @@ def time_collision(src, sim, sset, idx, col_kwargs, reps=5, nrep=20):
     smooth.kinematics(sim.mrbd, sim.drbd)
 
     def ctx(kw):
-        return sdf_types.make_collision_context(sim.mjm, sim.drbd, surf.pairs, surf.surfaces, body_ids, **kw)
+        return sdf_types.make_collision_context(sim.mjm, sim.drbd, surf.pairs, surf.surfaces, body_ids,
+                                                surface_offsets=lsim.surface_offsets(sim.mjm, surf), **kw)
 
     kw = dict(col_kwargs)
     for _ in range(6):
